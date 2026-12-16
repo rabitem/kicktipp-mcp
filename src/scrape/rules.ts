@@ -1,10 +1,10 @@
-import * as cheerio from 'cheerio';
+import { parseHtml, textOf } from './html.js';
 import type { ScoringRules } from '../domain/types.js';
 import { cleanText } from './text.js';
 
 export function parseRules(html: string): ScoringRules {
-  const $ = cheerio.load(html);
-  const text = cleanText($('.pagecontent').text() || $.root().text());
+  const document = parseHtml(html);
+  const text = cleanText(textOf(document.querySelectorAll('.pagecontent')) || document.documentElement.textContent || '');
   const dynamicRange = text.match(/Punkteregel:\s*(\d+)\s*-\s*(\d+)\s*Punkte/i);
   const min = dynamicRange ? Number(dynamicRange[1]) : null;
   const max = dynamicRange ? Number(dynamicRange[2]) : null;

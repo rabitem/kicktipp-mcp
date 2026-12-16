@@ -1,20 +1,20 @@
-import * as cheerio from 'cheerio';
+import { parseHtml, textOf } from './html.js';
 import type { Community } from '../domain/types.js';
 import { cleanText } from './text.js';
 
 const RESERVED = new Set(['assets', 'info', 'manifest.json']);
 
 export function parseCommunities(html: string): Community[] {
-  const $ = cheerio.load(html);
+  const document = parseHtml(html);
   const communities = new Map<string, Community>();
 
-  $('#kicktipp-content a[href^="/"], .pagecontent a[href^="/"]').each((_, element) => {
-    const href = ($(element).attr('href') || '').replace(/^\/+|\/+$/g, '');
-    if (!href || href.includes('/') || RESERVED.has(href)) return;
-    const name = cleanText($(element).find('.menu-title-mit-tippglocke').text()) || cleanText($(element).text());
-    if (!name) return;
+  for (const element of Array.from(document.querySelectorAll('#kicktipp-content a[href^="/"], .pagecontent a[href^="/"]'))) {
+    const href = (element.getAttribute('href') || '').replace(/^\/+|\/+$/g, '');
+    if (!href || href.includes('/') || RESERVED.has(href)) continue;
+    const name = cleanText(textOf(element.querySelectorAll('.menu-title-mit-tippglocke'))) || cleanText(element.textContent ?? '');
+    if (!name) continue;
     communities.set(href, { slug: href, name });
-  });
+  }
 
   return [...communities.values()];
 }
