@@ -1,4 +1,4 @@
-import * as cheerio from 'cheerio';
+import { parseHtml } from './html.js';
 import type { BetFormMatch } from '../domain/types.js';
 import { ParseError } from '../errors.js';
 import { parseOdds } from './odds.js';
@@ -10,56 +10,53 @@ export type ParsedBetForm = {
 };
 
 export function parseBetForm(html: string): ParsedBetForm {
-  const $ = cheerio.load(html);
-  const form = $('form').has('input[name*="heimTipp"], input[id$="_heimTipp"]').first();
-  const root = form.length ? form : $.root();
+  const document = parseHtml(html);
+  const root = document.querySelector('form:has(input[name*="heimTipp"], input[id$="_heimTipp"])') ?? document;
 
   const fields: Record<string, string> = {};
-  root.find('input[type="hidden"]').each((_, element) => {
-    const name = $(element).attr('name');
-    if (!name) return;
-    fields[name] = $(element).attr('value') || '';
-  });
+  for (const input of Array.from(root.querySelectorAll('input[type="hidden"]'))) {
+    const name = input.getAttribute('name');
+    if (!name) continue;
+    fields[name] = input.getAttribute('value') || '';
+  }
 
-  const table = $('#tippabgabeSpiele').length ? $('#tippabgabeSpiele') : root.find('table').first();
-  if (!table.length) {
+  const table = document.querySelector('#tippabgabeSpiele') ?? root.querySelector('table');
+  if (!table) {
     throw new ParseError('Kicktipp bet form table not found', '#tippabgabeSpiele');
   }
 
   const matches: BetFormMatch[] = [];
   let lastKickoff: string | null = null;
 
-  table.find('tr').each((_, element) => {
-    const row = $(element);
-    const homeInput = row.find('input[name*="heimTipp"], input[id$="_heimTipp"]').first();
-    const awayInput = row.find('input[name*="gastTipp"], input[id$="_gastTipp"]').first();
-    if (!homeInput.length || !awayInput.length) return;
+  for (const row of Array.from(table.querySelectorAll('tr'))) {
+    const homeInput = row.querySelector('input[name*="heimTipp"], input[id$="_heimTipp"]');
+    const awayInput = row.querySelector('input[name*="gastTipp"], input[id$="_gastTipp"]');
+    if (!homeInput || !awayInput) continue;
 
-    const cells = row.find('td');
-    const cellTexts = cells.map((__, cell) => cleanText($(cell).text())).get();
+    const cellTexts = Array.from(row.querySelectorAll('td'), (cell) => cleanText(cell.textContent ?? ''));
     const kickoffCell = cellTexts.find(looksLikeKickoff);
     if (kickoffCell) lastKickoff = kickoffCell;
 
     const names = extractTeamNames(cellTexts);
-    const homeName = names.home || cleanText(cells.eq(1).text());
-    const awayName = names.away || cleanText(cells.eq(2).text());
-    const inputRef = homeInput.attr('name') || homeInput.attr('id') || '';
+    const homeName = names.home || (cellTexts[1] ?? '');
+    const awayName = names.away || (cellTexts[2] ?? '');
+    const inputRef = homeInput.getAttribute('name') || homeInput.getAttribute('id') || '';
     const formIndex = extractFormIndex(inputRef, matches.length);
-    const homeValue = scoreInputValue(homeInput.attr('value'));
-    const awayValue = scoreInputValue(awayInput.attr('value'));
+    const homeValue = scoreInputValue(homeInput.getAttribute('value'));
+    const awayValue = scoreInputValue(awayInput.getAttribute('value'));
 
     matches.push({
       formIndex,
       home: homeName,
       away: awayName,
       kickoff: lastKickoff,
-      homeInputName: homeInput.attr('name') || '',
-      awayInputName: awayInput.attr('name') || '',
+      homeInputName: homeInput.getAttribute('name') || '',
+      awayInputName: awayInput.getAttribute('name') || '',
       currentTip: homeValue == null || awayValue == null ? null : { home: homeValue, away: awayValue },
-      locked: row.hasClass('nichttippbar') || row.find('.nichttippbar, input[disabled], input[readonly]').length > 0,
-      odds: parseOdds(row.html() || ''),
+      locked: row.classList.contains('nichttippbar') || row.querySelector('.nichttippbar, input[disabled], input[readonly]') !== null,
+      odds: parseOdds(row.innerHTML),
     });
-  });
+  }
 
   if (matches.length === 0) {
     throw new ParseError('Kicktipp bet form contains no editable score inputs', 'input[name*="heimTipp"]');
@@ -68,7 +65,7 @@ export function parseBetForm(html: string): ParsedBetForm {
   return { fields, matches };
 }
 
-function scoreInputValue(value: string | undefined): number | null {
+function scoreInputValue(value: string | null): number | null {
   if (value == null || value === '') return null;
   const parsed = Number.parseInt(value, 10);
   return Number.isFinite(parsed) ? parsed : null;

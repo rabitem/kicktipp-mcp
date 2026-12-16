@@ -1,24 +1,23 @@
-import * as cheerio from 'cheerio';
+import { parseHtml, textOf } from './html.js';
 import type { Standing } from '../domain/types.js';
 import { cleanText } from './text.js';
 
 export function parseStandings(html: string): Standing[] {
-  const $ = cheerio.load(html);
+  const document = parseHtml(html);
   const standings: Standing[] = [];
 
-  $('table.sporttabelle tbody tr, table tbody tr').each((_, element) => {
-    const row = $(element);
-    const cells = row.find('td');
-    if (cells.length < 5) return;
+  for (const row of Array.from(document.querySelectorAll('table tbody tr'))) {
+    const cells = Array.from(row.querySelectorAll('td'));
+    if (cells.length < 5) continue;
 
-    const rank = Number.parseInt(cleanText(cells.eq(0).text()).replace('.', ''), 10);
-    const teamCell = row.find('td.mannschaft').first();
-    const team = cleanText(teamCell.find('div').text()) || cleanText(cells.eq(1).text());
-    if (!Number.isFinite(rank) || !team) return;
+    const rank = Number.parseInt(cleanText(cells[0]?.textContent ?? '').replace('.', ''), 10);
+    const teamCell = row.querySelector('td.mannschaft');
+    const team = cleanText(textOf(teamCell?.querySelectorAll('div'))) || cleanText(cells[1]?.textContent ?? '');
+    if (!Number.isFinite(rank) || !team) continue;
 
-    const played = numberFromText(cells.eq(2).text());
-    const points = numberFromText(cells.eq(3).text());
-    const goals = cleanText(cells.eq(4).text()).split(':').map((part) => Number.parseInt(part, 10));
+    const played = numberFromText(cells[2]?.textContent ?? '');
+    const points = numberFromText(cells[3]?.textContent ?? '');
+    const goals = cleanText(cells[4]?.textContent ?? '').split(':').map((part) => Number.parseInt(part, 10));
     const parsedGoalsFor = goals[0];
     const parsedGoalsAgainst = goals[1];
     const goalsFor = typeof parsedGoalsFor === 'number' && Number.isFinite(parsedGoalsFor) ? parsedGoalsFor : 0;
@@ -34,7 +33,7 @@ export function parseStandings(html: string): Standing[] {
       goalsAgainst,
       goalDifference: goalsFor - goalsAgainst,
     });
-  });
+  }
 
   return dedupeStandings(standings);
 }

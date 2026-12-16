@@ -1,6 +1,6 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import * as cheerio from 'cheerio';
+import { parseHtml } from '../scrape/html.js';
 import { CookieJar } from 'tough-cookie';
 import type { KicktippConfig } from '../config.js';
 import { AuthError } from '../errors.js';
@@ -78,8 +78,8 @@ export class KicktippSession {
     const urls = createUrls(this.config.baseUrl);
     const client = this.publicClient();
     const page = await client.get(urls.loginPage());
-    const $ = cheerio.load(page.html);
-    const action = $('form:has(input[name="kennung"])').attr('action') || '/info/profil/loginaction';
+    const document = parseHtml(page.html);
+    const action = document.querySelector('form:has(input[name="kennung"])')?.getAttribute('action') || '/info/profil/loginaction';
     await client.postForm(new URL(action, urls.loginPage()).toString(), {
       kennung: credentials.email,
       passwort: credentials.password,
